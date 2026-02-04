@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daily Tracker</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Daily Tracker</p>
+        <h1>Track your hours anywhere</h1>
+        <p class="subtitle">
+          Log activities, see totals, and review a visual breakdown of where your
+          time goes. Your data stays in your browser unless you export it.
+        </p>
+      </div>
+      <div class="hero-card">
+        <h2>Today at a glance</h2>
+        <ul id="today-summary" class="summary-list"></ul>
+        <button id="export-data" class="secondary">Export CSV</button>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Log an activity</h2>
+          <p>Add a record each time you switch activities.</p>
+        </div>
+        <form id="activity-form" class="activity-form">
+          <label>
+            Date
+            <input type="date" name="date" required />
+          </label>
+          <label>
+            Activity
+            <input type="text" name="activity" placeholder="Sleeping" required />
+          </label>
+          <label>
+            Hours
+            <input
+              type="number"
+              name="hours"
+              min="0.25"
+              step="0.25"
+              placeholder="1.5"
+              required
+            />
+          </label>
+          <label>
+            Category color
+            <input type="color" name="color" value="#3b82f6" />
+          </label>
+          <button type="submit">Add entry</button>
+        </form>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Activity log</h2>
+            <p>Review and adjust your entries for the month.</p>
+          </div>
+          <div class="table-wrapper">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Activity</th>
+                  <th>Hours</th>
+                  <th>Color</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="activity-table"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Hours by activity</h2>
+            <p>Totals update automatically from your log.</p>
+          </div>
+          <div class="chart-wrapper">
+            <canvas id="bar-chart" width="480" height="320" aria-label="Bar chart"></canvas>
+          </div>
+          <ul id="activity-totals" class="totals-list"></ul>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>Weekly timeline</h2>
+          <p>Map activities across the week to spot patterns quickly.</p>
+        </div>
+        <div id="timeline" class="timeline"></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        Tip: Use the export button to back up your data or import it into another
+        tool.
+      </p>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>
