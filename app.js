@@ -1,260 +1,264 @@
-const activityForm = document.getElementById("activity-form");
-const activityTable = document.getElementById("activity-table");
-const activityTotals = document.getElementById("activity-totals");
-const todaySummary = document.getElementById("today-summary");
-const barChart = document.getElementById("bar-chart");
-const timeline = document.getElementById("timeline");
+const activityGrid = document.getElementById("activity-grid");
+const activityList = document.getElementById("activity-list");
+const todayList = document.getElementById("today-list");
+const todayInsight = document.getElementById("today-insight");
+const currentActivity = document.getElementById("current-activity");
+const currentTimer = document.getElementById("current-timer");
+const toggleTimer = document.getElementById("toggle-timer");
 const exportButton = document.getElementById("export-data");
+const activityForm = document.getElementById("activity-form");
 
-const STORAGE_KEY = "daily-tracker-entries";
+const STORAGE_KEYS = {
+  activities: "daily-tracker-activities",
+  entries: "daily-tracker-entries",
+};
 
-const seedEntries = [
-  {
-    date: "2026-01-02",
-    activity: "Sleeping",
-    hours: 8,
-    color: "#2563eb",
-  },
-  {
-    date: "2026-01-02",
-    activity: "Working",
-    hours: 8,
-    color: "#16a34a",
-  },
-  {
-    date: "2026-01-02",
-    activity: "Networking / Meetings",
-    hours: 2,
-    color: "#f97316",
-  },
-  {
-    date: "2026-01-02",
-    activity: "Gym / Fitness",
-    hours: 1.5,
-    color: "#0ea5e9",
-  },
-  {
-    date: "2026-01-02",
-    activity: "Internet Browsing",
-    hours: 1,
-    color: "#facc15",
-  },
-  {
-    date: "2026-01-03",
-    activity: "Sleeping",
-    hours: 7.5,
-    color: "#2563eb",
-  },
-  {
-    date: "2026-01-03",
-    activity: "Family time",
-    hours: 3,
-    color: "#a855f7",
-  },
-  {
-    date: "2026-01-03",
-    activity: "Creative Work",
-    hours: 4,
-    color: "#22c55e",
-  },
+const defaultActivities = [
+  { id: "sleep", name: "Sleep", emoji: "😴", color: "#2563eb" },
+  { id: "work", name: "Work", emoji: "💻", color: "#16a34a" },
+  { id: "meeting", name: "Meeting", emoji: "🗣️", color: "#f97316" },
+  { id: "gym", name: "Gym", emoji: "🏃", color: "#0ea5e9" },
+  { id: "travel", name: "Travel", emoji: "🚗", color: "#facc15" },
+  { id: "family", name: "Family", emoji: "❤️", color: "#ec4899" },
+  { id: "phone", name: "Phone", emoji: "📱", color: "#8b5cf6" },
 ];
 
-const getEntries = () => {
-  const stored = localStorage.getItem(STORAGE_KEY);
+const loadData = (key, fallback) => {
+  const stored = localStorage.getItem(key);
   if (!stored) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(seedEntries));
-    return [...seedEntries];
+    localStorage.setItem(key, JSON.stringify(fallback));
+    return [...fallback];
   }
   return JSON.parse(stored);
 };
 
-const setEntries = (entries) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+const saveData = (key, value) => {
+  localStorage.setItem(key, JSON.stringify(value));
 };
 
-const formatHours = (value) => `${value.toFixed(1)}h`;
+const formatDuration = (ms) => {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, "0");
+  const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, "0");
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${hours}:${minutes}:${seconds}`;
+};
 
-const summarizeByActivity = (entries) => {
-  const summary = new Map();
-  entries.forEach(({ activity, hours, color }) => {
-    const existing = summary.get(activity) || { hours: 0, color };
-    summary.set(activity, {
-      hours: existing.hours + Number(hours),
-      color: existing.color || color,
-    });
+const formatMinutes = (minutes) => {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (hours === 0) return `${remainder}m`;
+  return `${hours}h ${remainder}m`;
+};
+
+const todayDate = () => new Date().toISOString().slice(0, 10);
+
+const getActivities = () => loadData(STORAGE_KEYS.activities, defaultActivities);
+const getEntries = () => loadData(STORAGE_KEYS.entries, []);
+
+const getRunningEntry = (entries) => entries.find((entry) => entry.endTime === null) || null;
+
+const stopEntry = (entry, entries) => {
+  const updated = entries.map((item) =>
+    item.id === entry.id ? { ...item, endTime: new Date().toISOString() } : item
+  );
+  saveData(STORAGE_KEYS.entries, updated);
+  return updated;
+};
+
+const startEntry = (activityId, entries) => {
+  const newEntry = {
+    id: crypto.randomUUID(),
+    date: todayDate(),
+    startTime: new Date().toISOString(),
+    endTime: null,
+    activityId,
+  };
+  const updated = [...entries, newEntry];
+  saveData(STORAGE_KEYS.entries, updated);
+  return updated;
+};
+
+const switchActivity = (activityId) => {
+  let entries = getEntries();
+  const running = getRunningEntry(entries);
+  if (running) {
+    entries = stopEntry(running, entries);
+  }
+  entries = startEntry(activityId, entries);
+  return entries;
+};
+
+const toggleRunning = () => {
+  const entries = getEntries();
+  const running = getRunningEntry(entries);
+  if (!running) return entries;
+  return stopEntry(running, entries);
+};
+
+const getActivityById = (activities, id) =>
+  activities.find((activity) => activity.id === id);
+
+const renderActivityGrid = () => {
+  const activities = getActivities();
+  const running = getRunningEntry(getEntries());
+  activityGrid.innerHTML = "";
+
+  activities.forEach((activity) => {
+    const button = document.createElement("button");
+    button.className = "activity-button";
+    button.type = "button";
+    button.dataset.activityId = activity.id;
+    button.innerHTML = `
+      <span class="emoji">${activity.emoji || ""}</span>
+      <span>${activity.name}</span>
+    `;
+    if (running?.activityId === activity.id) {
+      button.classList.add("active");
+      button.style.background = activity.color;
+    }
+    activityGrid.appendChild(button);
   });
-  return Array.from(summary.entries())
-    .map(([activity, data]) => ({ activity, ...data }))
-    .sort((a, b) => b.hours - a.hours);
 };
 
-const renderTable = (entries) => {
-  activityTable.innerHTML = "";
+const renderStatusBar = () => {
+  const activities = getActivities();
+  const entries = getEntries();
+  const running = getRunningEntry(entries);
+  if (!running) {
+    currentActivity.textContent = "None";
+    currentTimer.textContent = "00:00:00";
+    toggleTimer.textContent = "Start";
+    return;
+  }
+  const activity = getActivityById(activities, running.activityId);
+  currentActivity.textContent = activity ? activity.name : "Unknown";
+  const start = new Date(running.startTime).getTime();
+  currentTimer.textContent = formatDuration(Date.now() - start);
+  toggleTimer.textContent = "Stop";
+};
+
+const renderToday = () => {
+  const activities = getActivities();
+  const entries = getEntries();
+  const today = todayDate();
+  const totals = new Map();
+
   entries
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .forEach((entry, index) => {
-      const row = document.createElement("tr");
-      row.innerHTML = `
-        <td>${entry.date}</td>
-        <td>${entry.activity}</td>
-        <td>${formatHours(entry.hours)}</td>
-        <td><span class="color-chip" style="background:${entry.color}"></span></td>
-        <td><button class="icon-button" data-index="${index}">Delete</button></td>
-      `;
-      activityTable.appendChild(row);
+    .filter((entry) => entry.date === today)
+    .forEach((entry) => {
+      const end = entry.endTime ? new Date(entry.endTime) : new Date();
+      const minutes = Math.max(
+        0,
+        Math.round((end.getTime() - new Date(entry.startTime).getTime()) / 60000)
+      );
+      totals.set(entry.activityId, (totals.get(entry.activityId) || 0) + minutes);
     });
-};
 
-const renderTotals = (entries) => {
-  activityTotals.innerHTML = "";
-  const totals = summarizeByActivity(entries);
-  totals.forEach(({ activity, hours, color }) => {
+  todayList.innerHTML = "";
+  const sortedTotals = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+  sortedTotals.forEach(([activityId, minutes]) => {
+    const activity = getActivityById(activities, activityId);
     const item = document.createElement("li");
     item.innerHTML = `
-      <span>${activity}</span>
-      <span style="color:${color}">${formatHours(hours)}</span>
+      <span>${activity ? activity.name : "Unknown"}</span>
+      <span>${formatMinutes(minutes)}</span>
     `;
-    activityTotals.appendChild(item);
+    todayList.appendChild(item);
+  });
+
+  if (sortedTotals.length === 0) {
+    todayInsight.textContent = "No time logged yet today.";
+    return;
+  }
+
+  const [topActivityId] = sortedTotals[0];
+  const topActivity = getActivityById(activities, topActivityId);
+  todayInsight.textContent = `Most time spent on: ${topActivity?.name || "Unknown"}`;
+};
+
+const renderSettings = () => {
+  const activities = getActivities();
+  activityList.innerHTML = "";
+
+  activities.forEach((activity) => {
+    const item = document.createElement("li");
+    item.className = "settings-item";
+    item.innerHTML = `
+      <input type="text" value="${activity.name}" data-field="name" data-id="${activity.id}" />
+      <input type="text" value="${activity.emoji || ""}" maxlength="2" data-field="emoji" data-id="${activity.id}" />
+      <input type="color" value="${activity.color || "#2563eb"}" data-field="color" data-id="${activity.id}" />
+      <button class="danger" data-action="delete" data-id="${activity.id}">Delete</button>
+    `;
+    activityList.appendChild(item);
   });
 };
 
-const renderTodaySummary = (entries) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const todayEntries = entries.filter((entry) => entry.date === today);
-  const totalHours = todayEntries.reduce((sum, entry) => sum + Number(entry.hours), 0);
-  const uniqueActivities = new Set(todayEntries.map((entry) => entry.activity));
-
-  todaySummary.innerHTML = "";
-  const summaryItems = [
-    { label: "Total hours logged", value: formatHours(totalHours) },
-    { label: "Activities today", value: uniqueActivities.size },
-    { label: "Latest entry", value: todayEntries.at(-1)?.activity || "—" },
-  ];
-
-  summaryItems.forEach((item) => {
-    const li = document.createElement("li");
-    li.innerHTML = `<span>${item.label}</span><span>${item.value}</span>`;
-    todaySummary.appendChild(li);
-  });
+const renderAll = () => {
+  renderActivityGrid();
+  renderStatusBar();
+  renderToday();
+  renderSettings();
 };
 
-const renderChart = (entries) => {
-  const context = barChart.getContext("2d");
-  const totals = summarizeByActivity(entries).slice(0, 8);
-  const max = Math.max(...totals.map((item) => item.hours), 1);
-
-  context.clearRect(0, 0, barChart.width, barChart.height);
-  context.fillStyle = "#f8fafc";
-  context.fillRect(0, 0, barChart.width, barChart.height);
-
-  const chartPadding = 40;
-  const barWidth = 30;
-  const gap = 20;
-
-  totals.forEach((item, index) => {
-    const barHeight = (item.hours / max) * (barChart.height - chartPadding * 1.5);
-    const x = chartPadding + index * (barWidth + gap);
-    const y = barChart.height - chartPadding - barHeight;
-
-    context.fillStyle = item.color;
-    context.fillRect(x, y, barWidth, barHeight);
-
-    context.fillStyle = "#1f2937";
-    context.font = "12px sans-serif";
-    context.fillText(item.activity.slice(0, 6), x - 4, barChart.height - 15);
-    context.fillText(item.hours.toFixed(1), x, y - 6);
-  });
+const updateTimer = () => {
+  renderStatusBar();
 };
 
-const renderTimeline = (entries) => {
-  const grouped = entries.reduce((acc, entry) => {
-    acc[entry.date] = acc[entry.date] || [];
-    acc[entry.date].push(entry);
-    return acc;
-  }, {});
+activityGrid.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  const { activityId } = button.dataset;
+  if (!activityId) return;
+  switchActivity(activityId);
+  renderAll();
+});
 
-  const dates = Object.keys(grouped).sort().slice(-7);
-  timeline.innerHTML = "";
-
-  dates.forEach((date) => {
-    const row = document.createElement("div");
-    row.className = "timeline-row";
-    const label = document.createElement("span");
-    label.textContent = date;
-    row.appendChild(label);
-
-    const totalBlocks = 24;
-    const blocks = Array.from({ length: totalBlocks }, () => ({
-      label: "",
-      color: "#e2e8f0",
-    }));
-
-    let cursor = 0;
-    grouped[date].forEach((entry) => {
-      const hours = Math.round(Number(entry.hours));
-      for (let i = 0; i < hours && cursor < totalBlocks; i += 1) {
-        blocks[cursor] = {
-          label: entry.activity.slice(0, 2).toUpperCase(),
-          color: entry.color,
-        };
-        cursor += 1;
-      }
-    });
-
-    blocks.forEach((block) => {
-      const cell = document.createElement("div");
-      cell.className = "timeline-cell";
-      cell.style.background = block.color;
-      cell.textContent = block.label;
-      row.appendChild(cell);
-    });
-
-    timeline.appendChild(row);
-  });
-};
-
-const render = () => {
-  const entries = getEntries();
-  renderTable(entries);
-  renderTotals(entries);
-  renderChart(entries);
-  renderTodaySummary(entries);
-  renderTimeline(entries);
-};
+toggleTimer.addEventListener("click", () => {
+  toggleRunning();
+  renderAll();
+});
 
 activityForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const formData = new FormData(activityForm);
-  const newEntry = {
-    date: formData.get("date"),
-    activity: formData.get("activity").trim(),
-    hours: Number(formData.get("hours")),
+  const newActivity = {
+    id: crypto.randomUUID(),
+    name: formData.get("name").trim(),
+    emoji: formData.get("emoji").trim(),
     color: formData.get("color"),
   };
-
-  const entries = getEntries();
-  entries.push(newEntry);
-  setEntries(entries);
+  const activities = [...getActivities(), newActivity];
+  saveData(STORAGE_KEYS.activities, activities);
   activityForm.reset();
-  activityForm.elements.color.value = newEntry.color;
-  render();
+  renderAll();
 });
 
-activityTable.addEventListener("click", (event) => {
-  if (!event.target.matches("button")) return;
-  const index = Number(event.target.dataset.index);
-  const entries = getEntries();
-  entries.splice(index, 1);
-  setEntries(entries);
-  render();
+activityList.addEventListener("input", (event) => {
+  const field = event.target.dataset.field;
+  const id = event.target.dataset.id;
+  if (!field || !id) return;
+  const activities = getActivities().map((activity) =>
+    activity.id === id ? { ...activity, [field]: event.target.value } : activity
+  );
+  saveData(STORAGE_KEYS.activities, activities);
+  renderActivityGrid();
+});
+
+activityList.addEventListener("click", (event) => {
+  if (event.target.dataset.action !== "delete") return;
+  const id = event.target.dataset.id;
+  const activities = getActivities().filter((activity) => activity.id !== id);
+  saveData(STORAGE_KEYS.activities, activities);
+  renderAll();
 });
 
 exportButton.addEventListener("click", () => {
   const entries = getEntries();
-  const header = "date,activity,hours,color";
+  const header = "id,date,startTime,endTime,activityId";
   const rows = entries.map((entry) =>
-    [entry.date, entry.activity, entry.hours, entry.color]
-      .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+    [entry.id, entry.date, entry.startTime, entry.endTime, entry.activityId]
+      .map((value) => `"${String(value ?? "").replaceAll('"', '""')}"`)
       .join(",")
   );
   const csv = [header, ...rows].join("\n");
@@ -267,9 +271,17 @@ exportButton.addEventListener("click", () => {
   URL.revokeObjectURL(url);
 });
 
-const todayInput = activityForm.querySelector("input[name='date']");
-if (todayInput) {
-  todayInput.value = new Date().toISOString().slice(0, 10);
-}
+const tabs = document.querySelectorAll(".tab");
+const panels = document.querySelectorAll(".tab-panel");
 
-render();
+tabs.forEach((tab) => {
+  tab.addEventListener("click", () => {
+    tabs.forEach((item) => item.classList.remove("active"));
+    panels.forEach((panel) => panel.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById(`tab-${tab.dataset.tab}`).classList.add("active");
+  });
+});
+
+renderAll();
+setInterval(updateTimer, 1000);
